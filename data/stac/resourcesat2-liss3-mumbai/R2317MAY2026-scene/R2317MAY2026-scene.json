@@ -1,0 +1,141 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [],
+  "id": "R2317MAY2026-scene",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          73.80824902777313,
+          18.30759571472122
+        ],
+        [
+          73.80824902777313,
+          19.861354029647433
+        ],
+        [
+          71.99500189842362,
+          19.861354029647433
+        ],
+        [
+          71.99500189842362,
+          18.30759571472122
+        ],
+        [
+          73.80824902777313,
+          18.30759571472122
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    71.99500189842362,
+    18.30759571472122,
+    73.80824902777313,
+    19.861354029647433
+  ],
+  "properties": {
+    "platform": "IRS-R2",
+    "instruments": [
+      "L3"
+    ],
+    "gsd": 24.0,
+    "proj:epsg": 32643,
+    "sat:orbit_state": "descending",
+    "processing:level": "STD",
+    "path": "094",
+    "row": "059",
+    "sun_azimuth": 85.057498,
+    "sun_elevation": 65.336629,
+    "scene_center_lat": 19.086249,
+    "scene_center_lon": 72.905693,
+    "bits_per_pixel": 10,
+    "source_product_id": "R2317MAY2026078232009400059PSANSTUC00GTDF",
+    "datetime": "2026-05-17T05:20:18Z"
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../../catalog.json",
+      "type": "application/json",
+      "title": "Bhuvan ETL Catalog"
+    },
+    {
+      "rel": "collection",
+      "href": "../collection.json",
+      "type": "application/json",
+      "title": "Resourcesat-2 LISS-III — Mumbai/Thane Region"
+    },
+    {
+      "rel": "parent",
+      "href": "../collection.json",
+      "type": "application/json",
+      "title": "Resourcesat-2 LISS-III — Mumbai/Thane Region"
+    }
+  ],
+  "assets": {
+    "data": {
+      "href": "../../../data/cog/R2317MAY2026_cog.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "title": "Resourcesat-2 LISS-III 4-band COG (R2317MAY2026)",
+      "eo:bands": [
+        {
+          "name": "B2",
+          "common_name": "green",
+          "description": "Green band (0.52-0.59 um)"
+        },
+        {
+          "name": "B3",
+          "common_name": "red",
+          "description": "Red band (0.62-0.68 um)"
+        },
+        {
+          "name": "B4",
+          "common_name": "nir",
+          "description": "Near-Infrared band (0.77-0.86 um)"
+        },
+        {
+          "name": "B5",
+          "common_name": "swir16",
+          "description": "Short-Wave Infrared band (1.55-1.70 um)"
+        }
+      ],
+      "raster:bands": [
+        {
+          "nodata": null,
+          "data_type": "uint16",
+          "bits_per_sample": 10
+        },
+        {
+          "nodata": null,
+          "data_type": "uint16",
+          "bits_per_sample": 10
+        },
+        {
+          "nodata": null,
+          "data_type": "uint16",
+          "bits_per_sample": 10
+        },
+        {
+          "nodata": null,
+          "data_type": "uint16",
+          "bits_per_sample": 10
+        }
+      ],
+      "roles": [
+        "data"
+      ]
+    },
+    "thumbnail": {
+      "href": "C:/Users/akhil/OneDrive/Desktop/sih_geo/R2317MAY2026078232009400059PSANSTUC00GTDF/R2317MAY2026078232009400059PSANSTUC00GTDF.jpg",
+      "type": "image/jpeg",
+      "title": "Scene thumbnail",
+      "roles": [
+        "thumbnail"
+      ]
+    }
+  },
+  "collection": "resourcesat2-liss3-mumbai"
+}

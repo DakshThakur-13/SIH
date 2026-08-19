@@ -1,0 +1,21 @@
+{
+  "type": "Catalog",
+  "id": "bhuvan-etl-catalog",
+  "stac_version": "1.1.0",
+  "description": "Geospatial ETL Middleware Engine — ISRO Bhuvan Resourcesat-2 LISS-III data served as COG + STAC. Single-source prototype; MOSDAC and Bhoonidhi integration pending API access.",
+  "links": [
+    {
+      "rel": "root",
+      "href": "./catalog.json",
+      "type": "application/json",
+      "title": "Bhuvan ETL Catalog"
+    },
+    {
+      "rel": "child",
+      "href": "./resourcesat2-liss3-mumbai/collection.json",
+      "type": "application/json",
+      "title": "Resourcesat-2 LISS-III — Mumbai/Thane Region"
+    }
+  ],
+  "title": "Bhuvan ETL Catalog"
+}

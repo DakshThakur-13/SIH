@@ -1,0 +1,37 @@
+# ── Large data files (raw satellite scenes, merged bands, COGs) ──
+R23*/
+data/raw/
+data/merged/
+data/cog/
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
+
+# ── IDE ──
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── OS ──
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Keep these tracked ──
+!data/stac/
+!data/stac/**
+!scripts/
+!app/
+!frontend/

@@ -1,0 +1,57 @@
+{
+  "type": "Collection",
+  "id": "resourcesat2-liss3-mumbai",
+  "stac_version": "1.1.0",
+  "description": "Resourcesat-2 LISS-III multispectral imagery over the Mumbai/Thane metropolitan region. 4-band (Green, Red, NIR, SWIR), 24m resolution, served as Cloud-Optimized GeoTIFFs.",
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "Bhuvan ETL Catalog"
+    },
+    {
+      "rel": "item",
+      "href": "./R2304JUL2026-scene/R2304JUL2026-scene.json",
+      "type": "application/geo+json"
+    },
+    {
+      "rel": "item",
+      "href": "./R2317MAY2026-scene/R2317MAY2026-scene.json",
+      "type": "application/geo+json"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "Bhuvan ETL Catalog"
+    }
+  ],
+  "platform": "IRS-R2",
+  "instruments": [
+    "LISS-III"
+  ],
+  "gsd": 24.0,
+  "title": "Resourcesat-2 LISS-III — Mumbai/Thane Region",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          71.99500189842362,
+          18.30506611323554,
+          73.83256874182847,
+          19.86346938355626
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2026-05-17T05:20:18Z",
+          "2026-07-04T05:21:47Z"
+        ]
+      ]
+    }
+  },
+  "license": "other"
+}
