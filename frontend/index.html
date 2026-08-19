@@ -3,740 +3,525 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Geospatial ETL Middleware — Bhuvan Explorer</title>
-  <meta name="description" content="Interactive map querying Resourcesat-2 LISS-III satellite data via COG windowed reads." />
-
-  <!-- Leaflet -->
+  <title>EcoOrbital — Cloud-Native Geospatial Engine</title>
+  <meta name="description" content="Presentation-ready geospatial dashboard with change detection, presets, and telemetry." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-  <!-- Google Font -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
-    /* ── Reset & Base ─────────────────────────────────────── */
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
     :root {
-      --bg:          #0d1117;
-      --surface:     #161b22;
-      --surface2:    #1f2937;
-      --border:      #30363d;
-      --accent:      #2563eb;
-      --accent-glow: rgba(37, 99, 235, 0.25);
-      --green:       #22c55e;
-      --amber:       #f59e0b;
-      --red:         #ef4444;
-      --text:        #e6edf3;
-      --text-muted:  #8b949e;
-      --text-dim:    #484f58;
-      --mono:        'JetBrains Mono', monospace;
-      --sans:        'Inter', sans-serif;
-      --radius:      8px;
-      --shadow:      0 4px 24px rgba(0,0,0,0.5);
+      --bg: #020617;
+      --panel: rgba(15, 23, 42, 0.7);
+      --panel-strong: rgba(15, 23, 42, 0.88);
+      --line: rgba(148, 163, 184, 0.16);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #67e8f9;
+      --accent-2: #38bdf8;
+      --good: #4ade80;
+      --warn: #fbbf24;
+      --bad: #fb7185;
     }
 
-    html, body {
-      height: 100%;
-      font-family: var(--sans);
-      background: var(--bg);
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      font-family: 'Space Grotesk', sans-serif;
       color: var(--text);
+      background:
+        radial-gradient(circle at 20% 10%, rgba(56, 189, 248, 0.16), transparent 25%),
+        radial-gradient(circle at 80% 15%, rgba(34, 197, 94, 0.12), transparent 18%),
+        radial-gradient(circle at 50% 85%, rgba(251, 113, 133, 0.08), transparent 24%),
+        linear-gradient(180deg, #020617 0%, #0f172a 45%, #020617 100%);
       overflow: hidden;
     }
 
-    /* ── Layout ───────────────────────────────────────────── */
-    #app {
-      display: flex;
-      height: 100vh;
-      width: 100vw;
-    }
-
-    /* ── Sidebar ──────────────────────────────────────────── */
-    #sidebar {
-      width: 320px;
-      min-width: 320px;
-      background: var(--surface);
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      z-index: 10;
-    }
-
-    #sidebar-header {
-      padding: 20px 18px 16px;
-      border-bottom: 1px solid var(--border);
-      background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
-    }
-
-    #sidebar-header h1 {
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 4px;
-    }
-
-    #sidebar-header p {
-      font-size: 11px;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-
-    .satellite-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      margin-top: 10px;
-      padding: 3px 8px;
-      background: rgba(37, 99, 235, 0.15);
-      border: 1px solid rgba(37, 99, 235, 0.35);
-      border-radius: 20px;
-      font-size: 10px;
-      font-weight: 500;
-      color: #93c5fd;
-    }
-
-    .dot {
-      width: 6px; height: 6px;
-      border-radius: 50%;
-      background: var(--green);
-      box-shadow: 0 0 6px var(--green);
-      animation: pulse 2s infinite;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50%       { opacity: 0.4; }
-    }
-
-    #sidebar-body {
-      flex: 1;
-      overflow-y: auto;
-      padding: 16px;
-      scrollbar-width: thin;
-      scrollbar-color: var(--border) transparent;
-    }
-
-    .section-label {
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--text-dim);
-      margin-bottom: 8px;
-      margin-top: 16px;
-    }
-    .section-label:first-child { margin-top: 0; }
-
-    /* Collection card */
-    .collection-card {
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 12px;
-      margin-bottom: 8px;
-      transition: border-color 0.2s;
-    }
-    .collection-card:hover { border-color: var(--accent); }
-
-    .collection-card h3 {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text);
-      margin-bottom: 4px;
-    }
-    .collection-card p {
-      font-size: 11px;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-
-    .meta-row {
-      display: flex;
-      justify-content: space-between;
-      margin-top: 8px;
-    }
-    .meta-chip {
-      font-size: 10px;
-      font-family: var(--mono);
-      padding: 2px 6px;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      color: var(--text-muted);
-    }
-
-    /* Instructions */
-    .instruction-box {
-      background: linear-gradient(135deg, rgba(37,99,235,0.08), rgba(37,99,235,0.03));
-      border: 1px solid rgba(37,99,235,0.2);
-      border-radius: var(--radius);
-      padding: 12px;
-      font-size: 12px;
-      color: var(--text-muted);
-      line-height: 1.6;
-    }
-    .instruction-box strong { color: var(--text); }
-
-    /* Result panel */
-    #result-panel {
-      border-top: 1px solid var(--border);
-      padding: 16px;
-      background: var(--bg);
-      min-height: 180px;
-      transition: all 0.3s ease;
-    }
-
-    #result-panel.loading .result-content {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--text-muted);
-      font-size: 12px;
-    }
-
-    .spinner {
-      width: 14px; height: 14px;
-      border: 2px solid var(--border);
-      border-top-color: var(--accent);
-      border-radius: 50%;
-      animation: spin 0.7s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    #result-coords {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--accent);
-      margin-bottom: 12px;
-      display: none;
-    }
-
-    .scene-result {
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 10px 12px;
-      margin-bottom: 8px;
-    }
-
-    .scene-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 8px;
-    }
-
-    .scene-title {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .scene-date {
-      font-size: 10px;
-      font-family: var(--mono);
-      color: var(--text-muted);
-    }
-
-    .band-grid {
+    #app-shell {
+      min-height: 100vh;
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
+      grid-template-rows: auto auto 1fr;
+      gap: 1rem;
+      padding: 1rem;
     }
 
-    .band-item {
-      background: rgba(255,255,255,0.03);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 6px 8px;
+    .glass {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.34);
     }
 
-    .band-name {
-      font-size: 9px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--text-dim);
-      margin-bottom: 2px;
+    .glass-strong {
+      background: var(--panel-strong);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      -webkit-backdrop-filter: blur(22px);
+      backdrop-filter: blur(22px);
     }
 
-    .band-value {
-      font-family: var(--mono);
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--text);
-    }
-
-    .read-time {
-      font-size: 10px;
-      color: var(--text-dim);
-      text-align: right;
-      margin-top: 6px;
-      font-family: var(--mono);
-    }
-    .read-time span { color: var(--green); }
-
-    .no-data-msg {
-      font-size: 12px;
-      color: var(--text-muted);
-      text-align: center;
-      padding: 20px 0;
-    }
-
-    .error-msg {
-      font-size: 12px;
-      color: var(--red);
-      padding: 10px;
-      background: rgba(239,68,68,0.08);
-      border: 1px solid rgba(239,68,68,0.2);
-      border-radius: var(--radius);
-    }
-
-    /* ── Map area ─────────────────────────────────────────── */
-    #map-container {
-      flex: 1;
-      position: relative;
-    }
+    .mono { font-family: 'IBM Plex Mono', monospace; }
 
     #map {
       width: 100%;
-      height: 100%;
-      background: #0d1117;
+      height: calc(100vh - 13.5rem);
+      min-height: 620px;
+      border-radius: 1.5rem;
+      overflow: hidden;
     }
 
-    /* Dark map tiles override */
-    .leaflet-tile { filter: brightness(0.85) saturate(0.9); }
+    .tab-active {
+      background: linear-gradient(135deg, rgba(103, 232, 249, 0.2), rgba(56, 189, 248, 0.08));
+      border-color: rgba(103, 232, 249, 0.34);
+      color: #f8fafc;
+    }
 
-    /* Coverage badge on map */
-    #map-hint {
+    .pill-growth { background: rgba(16, 185, 129, 0.22); color: #a7f3d0; border-color: rgba(16, 185, 129, 0.45); }
+    .pill-stable { background: rgba(59, 130, 246, 0.2); color: #bfdbfe; border-color: rgba(59, 130, 246, 0.4); }
+    .pill-decline { background: rgba(244, 63, 94, 0.2); color: #fecdd3; border-color: rgba(244, 63, 94, 0.42); }
+    .pill-surface-water { background: rgba(56, 189, 248, 0.18); color: #bae6fd; border-color: rgba(56, 189, 248, 0.38); }
+    .pill-surface-sparse { background: rgba(251, 191, 36, 0.2); color: #fde68a; border-color: rgba(251, 191, 36, 0.35); }
+    .pill-surface-dense { background: rgba(34, 197, 94, 0.2); color: #bbf7d0; border-color: rgba(34, 197, 94, 0.4); }
+
+    .metric {
+      transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
+    }
+
+    .metric:hover { transform: translateY(-1px); }
+
+    .code-window {
+      white-space: pre-wrap;
+      overflow: auto;
+      font-family: 'IBM Plex Mono', monospace;
+    }
+
+    .map-shell {
+      position: relative;
+      border-radius: 1.5rem;
+      overflow: hidden;
+    }
+
+    .map-guidance {
       position: absolute;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 500;
-      background: rgba(13,17,23,0.88);
-      backdrop-filter: blur(8px);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 6px 14px;
-      font-size: 11px;
-      color: var(--text-muted);
+      left: 0.85rem;
+      bottom: 0.85rem;
+      z-index: 420;
       pointer-events: none;
     }
 
-    /* API status badge */
-    #api-status {
+    .pulse-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.98);
+      border: 2px solid rgba(255, 255, 255, 0.72);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.85);
+      position: relative;
+    }
+
+    .pulse-dot::after {
+      content: '';
       position: absolute;
-      top: 12px;
-      right: 12px;
-      z-index: 500;
-      background: rgba(13,17,23,0.88);
-      backdrop-filter: blur(8px);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-size: 11px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
+      inset: -9px;
+      border-radius: 999px;
+      border: 2px solid rgba(56, 189, 248, 0.35);
+      animation: pulse-ring 1.35s ease-out infinite;
     }
 
-    /* Leaflet popup dark theme */
-    .leaflet-popup-content-wrapper {
-      background: var(--surface) !important;
-      border: 1px solid var(--border) !important;
-      border-radius: var(--radius) !important;
-      box-shadow: var(--shadow) !important;
-      color: var(--text) !important;
-      padding: 0 !important;
+    @keyframes pulse-ring {
+      0% { transform: scale(0.65); opacity: 0.95; }
+      100% { transform: scale(1.65); opacity: 0; }
     }
-    .leaflet-popup-content {
-      margin: 0 !important;
-      font-family: var(--sans) !important;
-    }
-    .leaflet-popup-tip { background: var(--surface) !important; }
-    .leaflet-popup-close-button { color: var(--text-muted) !important; top: 6px !important; right: 8px !important; }
 
-    .popup-inner {
-      padding: 14px 16px;
-      min-width: 220px;
-      max-width: 280px;
-    }
-    .popup-coords {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--accent);
-      margin-bottom: 10px;
-    }
-    .popup-loading {
-      display: flex; align-items: center; gap: 8px;
-      font-size: 12px; color: var(--text-muted);
-    }
-    .popup-scene {
-      margin-bottom: 8px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--border);
-    }
-    .popup-scene:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
-    .popup-scene-title { font-size: 11px; font-weight: 600; margin-bottom: 5px; }
-    .popup-bands { font-family: var(--mono); font-size: 11px; line-height: 1.8; }
-    .popup-band-label { color: var(--text-muted); }
-    .popup-band-val { color: var(--text); font-weight: 500; }
-    .popup-time { font-size: 10px; color: var(--text-dim); margin-top: 4px; }
-    .popup-no-data { font-size: 12px; color: var(--text-muted); }
-    .popup-error { font-size: 11px; color: var(--red); }
+    .chart-wrap { position: relative; height: 240px; }
+    .quiet-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+    .quiet-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.24); border-radius: 999px; }
   </style>
 </head>
 <body>
-<div id="app">
-
-  <!-- ── Sidebar ─────────────────────────────────────────── -->
-  <aside id="sidebar">
-    <div id="sidebar-header">
-      <h1>Geospatial ETL Middleware</h1>
-      <p>Resourcesat-2 LISS-III | COG + STAC</p>
-      <div class="satellite-badge">
-        <span class="dot"></span>
-        IRS-R2 &nbsp;·&nbsp; Mumbai / Thane Region
-      </div>
-    </div>
-
-    <div id="sidebar-body">
-      <div class="section-label">Instructions</div>
-      <div class="instruction-box">
-        <strong>Click anywhere on the map</strong> within the highlighted coverage area to query pixel values from both satellite scenes via a windowed COG read.
+  <div id="app-shell">
+    <header class="glass-strong rounded-3xl px-4 py-4 md:px-6 md:py-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div>
+        <div class="text-[11px] uppercase tracking-[0.4em] text-cyan-200/70 mb-2">Cloud-native geospatial presentation layer</div>
+        <h1 class="text-2xl md:text-3xl font-semibold leading-tight">EcoOrbital — Cloud-Native Geospatial Engine</h1>
+        <p class="text-sm text-slate-300/80 mt-1">Multi-temporal COG reads, STAC inspection, and preset-driven demo control for Mumbai and Thane.</p>
       </div>
 
-      <div class="section-label">STAC Collections</div>
-      <div id="collections-container">
-        <div class="collection-card" style="border-color:var(--border)">
-          <p style="color:var(--text-dim);font-size:11px">Loading collections...</p>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-[320px]">
+        <div class="glass rounded-2xl px-4 py-3 metric">
+          <div class="text-[11px] uppercase tracking-[0.3em] text-slate-400">Query Latency (ms)</div>
+          <div id="latencyValue" class="mono text-2xl mt-1">--</div>
+        </div>
+        <div class="glass rounded-2xl px-4 py-3 metric">
+          <div class="text-[11px] uppercase tracking-[0.3em] text-slate-400">Data Fetched (1.0 MB vs 880 MB)</div>
+          <div id="readValue" class="mono text-2xl mt-1">--</div>
+        </div>
+        <div class="glass rounded-2xl px-4 py-3 metric">
+          <div class="text-[11px] uppercase tracking-[0.3em] text-slate-400">Bandwidth Savings (%)</div>
+          <div id="savingsValue" class="mono text-2xl mt-1">--</div>
         </div>
       </div>
+    </header>
 
-      <div class="section-label">Bands</div>
-      <div class="collection-card">
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <div style="display:flex;justify-content:space-between;font-size:11px">
-            <span style="color:#4ade80">&#9632; B2</span><span style="color:var(--text-muted)">Green (0.52-0.59 um)</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;font-size:11px">
-            <span style="color:#f87171">&#9632; B3</span><span style="color:var(--text-muted)">Red (0.62-0.68 um)</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;font-size:11px">
-            <span style="color:#a78bfa">&#9632; B4</span><span style="color:var(--text-muted)">NIR (0.77-0.86 um)</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;font-size:11px">
-            <span style="color:#fb923c">&#9632; B5</span><span style="color:var(--text-muted)">SWIR (1.55-1.70 um)</span>
+    <section class="glass-strong rounded-3xl px-4 py-3 md:px-5 md:py-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div class="text-xs uppercase tracking-[0.35em] text-slate-400">Quick demo presets</div>
+      <div class="flex flex-wrap gap-2">
+        <button class="preset-btn rounded-full px-4 py-2 text-sm border border-slate-700/80 hover:border-cyan-300/60 hover:bg-cyan-300/10 transition" data-lat="19.2288" data-lon="72.9100" data-label="Forest Reserve">🌿 Forest Reserve</button>
+        <button class="preset-btn rounded-full px-4 py-2 text-sm border border-slate-700/80 hover:border-cyan-300/60 hover:bg-cyan-300/10 transition" data-lat="19.0760" data-lon="72.8777" data-label="Urban Center">🏢 Urban Center</button>
+        <button class="preset-btn rounded-full px-4 py-2 text-sm border border-slate-700/80 hover:border-cyan-300/60 hover:bg-cyan-300/10 transition" data-lat="19.0200" data-lon="72.9500" data-label="Water Body">🌊 Water Body</button>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-slate-400">
+        <span class="inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_14px_rgba(74,222,128,0.85)]"></span>
+        Live demo controls enabled
+      </div>
+    </section>
+
+    <main class="grid grid-cols-1 xl:grid-cols-[minmax(0,1.65fr)_minmax(360px,0.95fr)] gap-4 min-h-0">
+      <section class="glass-strong rounded-3xl p-3 md:p-4 min-h-0">
+        <div class="map-shell">
+          <div id="map"></div>
+          <div class="map-guidance glass rounded-xl px-3 py-2 text-xs text-slate-200/90 border border-slate-700/70">
+            Click any location on the map or select a Preset above to run pixel telemetry.
           </div>
         </div>
-      </div>
-    </div>
+      </section>
 
-    <!-- Last query result -->
-    <div id="result-panel">
-      <div class="section-label" style="margin-top:0">Last Query Result</div>
-      <div class="result-content" id="result-content">
-        <p style="font-size:12px;color:var(--text-dim)">Click the map to query pixel values.</p>
-      </div>
-    </div>
-  </aside>
+      <aside class="glass-strong rounded-3xl p-4 md:p-5 min-h-0 flex flex-col gap-4 overflow-hidden">
+        <div class="flex gap-2 overflow-x-auto quiet-scroll pb-1">
+          <button class="tab-btn tab-active rounded-full px-4 py-2 text-sm border border-slate-700/70 whitespace-nowrap" data-tab="change">Spectral & Change Analysis</button>
+          <button class="tab-btn rounded-full px-4 py-2 text-sm border border-slate-700/70 text-slate-300 whitespace-nowrap" data-tab="efficiency">Efficiency Benchmark</button>
+          <button class="tab-btn rounded-full px-4 py-2 text-sm border border-slate-700/70 text-slate-300 whitespace-nowrap" data-tab="stac">STAC Inspector</button>
+        </div>
 
-  <!-- ── Map ────────────────────────────────────────────── -->
-  <div id="map-container">
-    <div id="map"></div>
+        <div id="tab-change" class="tab-panel flex flex-col gap-4 overflow-auto">
+          <div class="glass rounded-3xl p-4 border border-slate-700/70">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="text-xs uppercase tracking-[0.35em] text-slate-400">Change indicator</div>
+                <div id="changeTitle" class="text-lg font-medium mt-1">Awaiting demo preset</div>
+              </div>
+              <div id="deltaBadge" class="mono text-xl px-4 py-2 rounded-full border border-slate-700/80 pill-stable">ΔNDVI --</div>
+            </div>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <div id="surfaceBadge" class="inline-flex rounded-full border px-3 py-1 text-sm pill-surface-water">Water Body / Built-Up Area</div>
+              <div id="changeBadge" class="inline-flex rounded-full border px-3 py-1 text-sm pill-stable">Stable Surface / No Major Change</div>
+            </div>
+          </div>
 
-    <div id="api-status">
-      <span class="dot" id="status-dot"></span>
-      <span id="status-text" style="color:var(--text-muted)">Connecting...</span>
-    </div>
+          <div class="glass rounded-3xl p-4 border border-slate-700/70">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm uppercase tracking-[0.35em] text-slate-400">May vs July spectral signature</h2>
+              <span id="sceneLabel" class="text-xs text-slate-300"></span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="signatureChart"></canvas>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mt-4 text-sm">
+              <div class="glass rounded-2xl p-3">
+                <div class="text-xs uppercase tracking-[0.3em] text-slate-400">May NDVI</div>
+                <div id="mayNdviValue" class="mono text-xl mt-1">--</div>
+              </div>
+              <div class="glass rounded-2xl p-3">
+                <div class="text-xs uppercase tracking-[0.3em] text-slate-400">July NDVI</div>
+                <div id="julyNdviValue" class="mono text-xl mt-1">--</div>
+              </div>
+            </div>
+          </div>
+        </div>
 
-    <div id="map-hint">Click inside the blue boundary to query satellite data</div>
+        <div id="tab-efficiency" class="tab-panel hidden flex flex-col gap-4 overflow-auto">
+          <div class="glass rounded-3xl p-4 border border-slate-700/70">
+            <div class="text-xs uppercase tracking-[0.35em] text-slate-400">COG HTTP Range Read</div>
+            <div class="flex justify-between text-xs text-slate-400 mt-3 mb-2">
+              <span>1 MB window read</span><span id="cogReadLabel">--</span>
+            </div>
+            <div class="h-3 rounded-full bg-slate-800 overflow-hidden"><div id="cogBar" class="h-full w-0 rounded-full bg-gradient-to-r from-cyan-400 to-sky-300"></div></div>
+          </div>
+          <div class="glass rounded-3xl p-4 border border-slate-700/70">
+            <div class="text-xs uppercase tracking-[0.35em] text-slate-400">Traditional File Download</div>
+            <div class="flex justify-between text-xs text-slate-400 mt-3 mb-2">
+              <span>880 MB file download</span><span id="legacyReadLabel">--</span>
+            </div>
+            <div class="h-3 rounded-full bg-slate-800 overflow-hidden"><div class="h-full w-full rounded-full bg-gradient-to-r from-amber-400 to-rose-400"></div></div>
+          </div>
+          <div class="glass rounded-3xl p-4 border border-slate-700/70 grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <div class="text-xs uppercase tracking-[0.3em] text-slate-400">Transfer</div>
+              <div id="transferValue" class="mono text-xl mt-1">--</div>
+            </div>
+            <div>
+              <div class="text-xs uppercase tracking-[0.3em] text-slate-400">Execution</div>
+              <div id="execValue" class="mono text-xl mt-1">--</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-stac" class="tab-panel hidden flex flex-col gap-4 overflow-auto">
+          <div class="glass rounded-3xl p-4 border border-slate-700/70">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <div class="text-xs uppercase tracking-[0.35em] text-slate-400">Raw STAC Inspector</div>
+                <div class="text-sm text-slate-200 mt-1">Response from /collections</div>
+              </div>
+              <button id="refreshStac" class="rounded-full px-3 py-1.5 text-xs border border-slate-700 text-slate-200">Refresh</button>
+            </div>
+            <pre id="stacInspector" class="code-window text-xs leading-6 rounded-2xl bg-slate-950/70 p-4 border border-slate-800 max-h-[430px]">{"status":"loading"}</pre>
+          </div>
+        </div>
+      </aside>
+    </main>
   </div>
 
-</div>
+  <script>
+    const latencyValue = document.getElementById('latencyValue');
+    const readValue = document.getElementById('readValue');
+    const savingsValue = document.getElementById('savingsValue');
+    const transferValue = document.getElementById('transferValue');
+    const execValue = document.getElementById('execValue');
+    const cogReadLabel = document.getElementById('cogReadLabel');
+    const legacyReadLabel = document.getElementById('legacyReadLabel');
+    const deltaBadge = document.getElementById('deltaBadge');
+    const surfaceBadge = document.getElementById('surfaceBadge');
+    const changeBadge = document.getElementById('changeBadge');
+    const changeTitle = document.getElementById('changeTitle');
+    const mayNdviValue = document.getElementById('mayNdviValue');
+    const julyNdviValue = document.getElementById('julyNdviValue');
+    const sceneLabel = document.getElementById('sceneLabel');
+    const stacInspector = document.getElementById('stacInspector');
+    const cogBar = document.getElementById('cogBar');
+    const refreshStac = document.getElementById('refreshStac');
+    const presetButtons = document.querySelectorAll('.preset-btn');
+    const tabButtons = document.querySelectorAll('.tab-btn');
+    let map;
+    let marker;
+    let signatureChart;
+    let darkLayer;
+    let imageryLayer;
+    let currentPoint = { lat: 19.0760, lon: 72.8777 };
+    let lastDiff = null;
 
-<script>
-// ── Configuration ─────────────────────────────────────────────────────────────
-// Change this if demoing from a different machine, tunnel, or deployed server
-const API_BASE_URL = "http://localhost:8000";
-// ─────────────────────────────────────────────────────────────────────────────
-
-// Coverage bounding box [south, west, north, east]
-const COVERAGE = {
-  south: 18.305, west: 71.995,
-  north: 19.864, east: 73.833,
-};
-const MAP_CENTER = [19.086, 72.923];
-const MAP_ZOOM   = 10;
-
-// ── Map setup ─────────────────────────────────────────────────────────────────
-const map = L.map("map", {
-  center: MAP_CENTER,
-  zoom:   MAP_ZOOM,
-  zoomControl: true,
-});
-
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: '&copy; <a href="https://openstreetmap.org">OpenStreetMap</a> contributors',
-  maxZoom: 18,
-}).addTo(map);
-
-// Coverage rectangle overlay
-const coverageRect = L.rectangle(
-  [[COVERAGE.south, COVERAGE.west], [COVERAGE.north, COVERAGE.east]],
-  {
-    color:       "#2563eb",
-    weight:      2,
-    opacity:     0.8,
-    fill:        true,
-    fillColor:   "#2563eb",
-    fillOpacity: 0.06,
-    dashArray:   "6 4",
-  }
-).addTo(map);
-
-// Fit map to coverage on load
-map.fitBounds([
-  [COVERAGE.south, COVERAGE.west],
-  [COVERAGE.north, COVERAGE.east],
-]);
-
-// Custom marker icon
-const markerIcon = L.divIcon({
-  className: "",
-  html: `<div style="
-    width:14px;height:14px;
-    background:#2563eb;
-    border:3px solid #fff;
-    border-radius:50%;
-    box-shadow:0 0 10px rgba(37,99,235,0.8);
-  "></div>`,
-  iconSize: [14, 14],
-  iconAnchor: [7, 7],
-});
-
-let activeMarker = null;
-let activePopup  = null;
-
-// ── API helpers ───────────────────────────────────────────────────────────────
-async function fetchWithTimeout(url, timeoutMs = 10000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    return res;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// ── Status badge ──────────────────────────────────────────────────────────────
-async function checkApiStatus() {
-  const dot  = document.getElementById("status-dot");
-  const text = document.getElementById("status-text");
-  try {
-    const res = await fetchWithTimeout(`${API_BASE_URL}/`, 5000);
-    if (res.ok) {
-      const data = await res.json();
-      dot.style.background = "#22c55e";
-      dot.style.boxShadow  = "0 0 6px #22c55e";
-      text.textContent     = `API online · ${data.scenes_loaded} scene(s)`;
-      text.style.color     = "#86efac";
-    } else {
-      throw new Error(`HTTP ${res.status}`);
+    function formatNumber(value, digits = 2) {
+      return Number.isFinite(value) ? value.toFixed(digits) : '--';
     }
-  } catch (e) {
-    dot.style.background = "#ef4444";
-    dot.style.boxShadow  = "0 0 6px #ef4444";
-    dot.style.animation  = "none";
-    text.textContent     = "API offline";
-    text.style.color     = "#fca5a5";
-  }
-}
 
-// ── Load collections into sidebar ─────────────────────────────────────────────
-async function loadCollections() {
-  const container = document.getElementById("collections-container");
-  try {
-    const res  = await fetchWithTimeout(`${API_BASE_URL}/collections`);
-    const data = await res.json();
+    function classifyDelta(delta) {
+      if (delta > 0.15) return { text: 'Significant Monsoon Surge (+Vegetation Growth)', pill: 'pill-growth' };
+      if (delta < -0.15) return { text: 'Vegetation Decline / Surface Clearing', pill: 'pill-decline' };
+      return { text: 'Stable Surface / No Major Change', pill: 'pill-stable' };
+    }
 
-    container.innerHTML = "";
-    (data.collections || []).forEach(col => {
-      const ext   = col.extent || {};
-      const bbox  = (ext.spatial?.bbox?.[0] || []).map(v => v.toFixed(2));
-      const temps = ext.temporal?.interval?.[0] || [];
-      const t0    = temps[0] ? temps[0].slice(0,10) : "";
-      const t1    = temps[1] ? temps[1].slice(0,10) : "";
+    function classifySurface(ndvi) {
+      if (ndvi < 0.1) return { text: 'Water Body / Built-Up Area', pill: 'pill-surface-water' };
+      if (ndvi < 0.3) return { text: 'Sparse Vegetation / Urban Canopy', pill: 'pill-surface-sparse' };
+      return { text: 'Dense Forest Canopy', pill: 'pill-surface-dense' };
+    }
 
-      container.innerHTML += `
-        <div class="collection-card">
-          <h3>${col.title || col.id}</h3>
-          <p>${(col.description || "").substring(0, 100)}...</p>
-          <div class="meta-row">
-            <span class="meta-chip">${t0} &rarr; ${t1}</span>
-            <span class="meta-chip">${col.gsd || 24}m GSD</span>
-          </div>
-        </div>`;
-    });
-  } catch (e) {
-    container.innerHTML = `<div class="collection-card">
-      <p style="color:var(--red);font-size:11px">Could not load collections. Is the API running at ${API_BASE_URL}?</p>
-    </div>`;
-  }
-}
+    function setActiveTab(name) {
+      tabButtons.forEach((button) => {
+        const active = button.dataset.tab === name;
+        button.classList.toggle('tab-active', active);
+        button.classList.toggle('text-slate-300', !active);
+      });
+      document.querySelectorAll('.tab-panel').forEach((panel) => panel.classList.add('hidden'));
+      document.getElementById(`tab-${name}`).classList.remove('hidden');
+    }
 
-// ── Map click → query ─────────────────────────────────────────────────────────
-map.on("click", async (e) => {
-  const { lat, lng: lon } = e.latlng;
-  const latF = lat.toFixed(5);
-  const lonF = lon.toFixed(5);
+    function glowingMarker(latlng) {
+      return L.divIcon({
+        className: '',
+        html: `
+          <div class="pulse-dot"></div>
+        `,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      });
+    }
 
-  // Place / move marker
-  if (activeMarker) activeMarker.remove();
-  activeMarker = L.marker([lat, lon], { icon: markerIcon }).addTo(map);
+    function placeMarker(lat, lon) {
+      const latlng = [lat, lon];
+      if (marker) marker.remove();
+      marker = L.marker(latlng, { icon: glowingMarker(latlng) }).addTo(map);
+    }
 
-  // Open popup with loading state
-  const loadingHtml = `
-    <div class="popup-inner">
-      <div class="popup-coords">${latF}°N, ${lonF}°E</div>
-      <div class="popup-loading">
-        <div class="spinner"></div>
-        <span>Reading COG tiles...</span>
-      </div>
-    </div>`;
+    function updateSignatureChart(payload) {
+      const may = payload.may_2026 || {};
+      const july = payload.july_2026 || {};
+      const mayBands = may.bands || {};
+      const julyBands = july.bands || {};
+      const labels = ['Green', 'Red', 'NIR', 'SWIR'];
+      const maySeries = [mayBands.green, mayBands.red, mayBands.nir, mayBands.swir].map((value) => value ?? 0);
+      const julySeries = [julyBands.green, julyBands.red, julyBands.nir, julyBands.swir].map((value) => value ?? 0);
 
-  if (activePopup) activePopup.remove();
-  activePopup = L.popup({ closeButton: true, maxWidth: 320, className: "" })
-    .setLatLng([lat, lon])
-    .setContent(loadingHtml)
-    .openOn(map);
+      if (!signatureChart) {
+        signatureChart = new Chart(document.getElementById('signatureChart'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'May 2026 (Dry)',
+                data: maySeries,
+                borderColor: '#67e8f9',
+                backgroundColor: 'rgba(103, 232, 249, 0.12)',
+                pointBackgroundColor: '#67e8f9',
+                pointBorderColor: '#e0f2fe',
+                tension: 0.32,
+                fill: true,
+              },
+              {
+                label: 'July 2026 (Monsoon)',
+                data: julySeries,
+                borderColor: '#86efac',
+                backgroundColor: 'rgba(74, 222, 128, 0.10)',
+                pointBackgroundColor: '#86efac',
+                pointBorderColor: '#dcfce7',
+                tension: 0.32,
+                fill: true,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                labels: { color: '#cbd5e1', usePointStyle: true, pointStyle: 'circle' },
+              },
+            },
+            scales: {
+              x: { ticks: { color: '#cbd5e1' }, grid: { color: 'rgba(148,163,184,0.08)' } },
+              y: { ticks: { color: '#cbd5e1' }, grid: { color: 'rgba(148,163,184,0.08)' } },
+            },
+          },
+        });
+      } else {
+        signatureChart.data.datasets[0].data = maySeries;
+        signatureChart.data.datasets[1].data = julySeries;
+        signatureChart.update();
+      }
+    }
 
-  // Update sidebar
-  const resultContent = document.getElementById("result-content");
-  resultContent.innerHTML = `
-    <div style="display:flex;align-items:center;gap:8px">
-      <div class="spinner"></div>
-      <span style="font-size:12px;color:var(--text-muted)">Querying ${latF}°N, ${lonF}°E...</span>
-    </div>`;
+    async function loadStacInspector() {
+      const response = await fetch('/collections');
+      const data = await response.json();
+      stacInspector.textContent = JSON.stringify(data, null, 2);
+    }
 
-  // Fetch query
-  try {
-    const res  = await fetchWithTimeout(`${API_BASE_URL}/query?lat=${lat}&lon=${lon}`);
-    const data = await res.json();
+    async function fetchDiff(lat, lon) {
+      const response = await fetch(`/diff?lat=${lat}&lon=${lon}`);
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.detail || 'Diff failed');
+      lastDiff = payload;
+      const delta = Number(payload.delta_ndvi ?? 0);
+      const julyNdvi = Number(payload.july_2026?.ndvi ?? 0);
+      const classification = classifyDelta(delta);
+      const surface = classifySurface(julyNdvi);
+      changeTitle.textContent = classification.text;
+      deltaBadge.textContent = `ΔNDVI ${formatNumber(delta, 3)}`;
+      deltaBadge.className = `mono text-xl px-4 py-2 rounded-full border ${classification.pill}`;
+      surfaceBadge.textContent = payload.surface_class || surface.text;
+      surfaceBadge.className = `inline-flex rounded-full border px-3 py-1 text-sm ${surface.pill}`;
+      changeBadge.textContent = payload.change_class || classification.text;
+      changeBadge.className = `inline-flex rounded-full border px-3 py-1 text-sm ${classification.pill}`;
+      mayNdviValue.textContent = formatNumber(payload.may_2026?.ndvi ?? 0, 3);
+      julyNdviValue.textContent = formatNumber(payload.july_2026?.ndvi ?? 0, 3);
+      sceneLabel.textContent = `May vs July @ ${formatNumber(lat, 4)}, ${formatNumber(lon, 4)}`;
+      updateSignatureChart(payload);
+      const telemetry = payload.telemetry || {};
+      const readMb = (telemetry.total_bytes_transferred_kb || 0) / 1024;
+      readValue.textContent = `${formatNumber(readMb, 2)} MB`;
+      savingsValue.textContent = formatNumber(telemetry.data_savings_percent ?? 0, 2);
+      transferValue.textContent = `${formatNumber(readMb, 2)} MB`;
+      cogReadLabel.textContent = `${formatNumber(readMb, 2)} MB`;
+      legacyReadLabel.textContent = `${formatNumber(telemetry.legacy_download_mb ?? 880, 0)} MB`;
+      cogBar.style.width = `${Math.min((readMb / (telemetry.legacy_download_mb || 880)) * 100, 100)}%`;
+      execValue.textContent = `${formatNumber(telemetry.execution_time_ms ?? 0, 1)} ms`;
+      return payload;
+    }
 
-    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    async function runDemo(lat, lon) {
+      currentPoint = { lat, lon };
+      map.setView([lat, lon], Math.max(map.getZoom(), 13), { animate: true });
+      placeMarker(lat, lon);
+      const started = performance.now();
+      const diffPayload = await fetchDiff(lat, lon);
+      const elapsed = performance.now() - started;
+      latencyValue.textContent = formatNumber(elapsed, 1);
+      if (!Number.isFinite(Number(execValue.textContent.replace(' ms', '')))) {
+        execValue.textContent = `${formatNumber(elapsed, 1)} ms`;
+      }
+      return diffPayload;
+    }
 
-    renderResults(lat, lon, data, latF, lonF);
+    function setPresetActive(label) {
+      presetButtons.forEach((button) => {
+        const active = button.dataset.label === label;
+        button.classList.toggle('border-cyan-300/70', active);
+        button.classList.toggle('bg-cyan-300/10', active);
+        button.classList.toggle('text-cyan-100', active);
+      });
+    }
 
-  } catch (err) {
-    const errMsg = err.name === "AbortError"
-      ? "Request timed out."
-      : `Could not reach API — ${err.message}`;
+    function addLayerControl() {
+      const baseLayers = {
+        'Dark Basemap': darkLayer,
+        'Esri World Imagery': imageryLayer,
+      };
+      L.control.layers(baseLayers, null, { position: 'topright', collapsed: false }).addTo(map);
+    }
 
-    const errHtml = `
-      <div class="popup-inner">
-        <div class="popup-coords">${latF}°N, ${lonF}°E</div>
-        <div class="popup-error">&#9888; ${errMsg}</div>
-      </div>`;
-    activePopup.setContent(errHtml);
+    async function initialize() {
+      map = L.map('map', { zoomControl: true }).setView([19.0760, 72.8777], 11);
 
-    resultContent.innerHTML = `<div class="error-msg">&#9888; ${errMsg}</div>`;
-  }
-});
+      darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        maxZoom: 20,
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+      }).addTo(map);
 
-// ── Render results ────────────────────────────────────────────────────────────
-function renderResults(lat, lon, data, latF, lonF) {
-  const resultContent = document.getElementById("result-content");
-  const resultCoords  = document.getElementById("result-coords");
+      imageryLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 20,
+        attribution: 'Tiles &copy; Esri',
+      });
 
-  if (!data.results || data.results.length === 0) {
-    // No data at this location
-    const msg = data.message || "No data at this location.";
-    activePopup.setContent(`
-      <div class="popup-inner">
-        <div class="popup-coords">${latF}°N, ${lonF}°E</div>
-        <div class="popup-no-data">&#9888; ${msg}</div>
-      </div>`);
+      addLayerControl();
 
-    resultContent.innerHTML = `<div class="no-data-msg">Outside coverage area.<br>
-      <span style="font-size:10px">Try clicking inside the blue rectangle.</span></div>`;
-    return;
-  }
+      map.on('click', async (event) => {
+        try {
+          await runDemo(event.latlng.lat, event.latlng.lng);
+        } catch (error) {
+          console.error(error);
+        }
+      });
 
-  // Build popup HTML
-  let popupScenes = "";
-  let sidebarScenes = "";
+      presetButtons.forEach((button) => {
+        button.addEventListener('click', async () => {
+          const lat = Number(button.dataset.lat);
+          const lon = Number(button.dataset.lon);
+          setPresetActive(button.dataset.label);
+          try {
+            await runDemo(lat, lon);
+          } catch (error) {
+            console.error(error);
+          }
+        });
+      });
 
-  data.results.forEach(r => {
-    const pv   = r.pixel_values || {};
-    const date = r.date || "";
-    const season = date.includes("07") ? "July 2026" : "May 2026";
-    const emoji  = date.includes("07") ? "☀️" : "🌱";
+      tabButtons.forEach((button) => button.addEventListener('click', () => setActiveTab(button.dataset.tab)));
+      refreshStac.addEventListener('click', loadStacInspector);
 
-    popupScenes += `
-      <div class="popup-scene">
-        <div class="popup-scene-title">${emoji} ${season} — ${r.platform}</div>
-        <div class="popup-bands">
-          <span class="popup-band-label">G: </span><span class="popup-band-val">${pv.B2_Green ?? "—"}</span> &nbsp;
-          <span class="popup-band-label">R: </span><span class="popup-band-val">${pv.B3_Red ?? "—"}</span><br>
-          <span class="popup-band-label">NIR: </span><span class="popup-band-val">${pv.B4_NIR ?? "—"}</span> &nbsp;
-          <span class="popup-band-label">SWIR: </span><span class="popup-band-val">${pv.B5_SWIR ?? "—"}</span>
-        </div>
-        <div class="popup-time">Read in <span style="color:var(--green)">${r.read_time_ms}ms</span> (windowed COG)</div>
-      </div>`;
+      await loadStacInspector();
+      setPresetActive('Urban Center');
+      try {
+        await runDemo(19.0760, 72.8777);
+      } catch (error) {
+        changeTitle.textContent = error.message;
+      }
+    }
 
-    sidebarScenes += `
-      <div class="scene-result">
-        <div class="scene-header">
-          <span class="scene-title">${emoji} ${season}</span>
-          <span class="scene-date">${date}</span>
-        </div>
-        <div class="band-grid">
-          <div class="band-item">
-            <div class="band-name" style="color:#4ade80">Green (B2)</div>
-            <div class="band-value">${pv.B2_Green ?? "—"}</div>
-          </div>
-          <div class="band-item">
-            <div class="band-name" style="color:#f87171">Red (B3)</div>
-            <div class="band-value">${pv.B3_Red ?? "—"}</div>
-          </div>
-          <div class="band-item">
-            <div class="band-name" style="color:#a78bfa">NIR (B4)</div>
-            <div class="band-value">${pv.B4_NIR ?? "—"}</div>
-          </div>
-          <div class="band-item">
-            <div class="band-name" style="color:#fb923c">SWIR (B5)</div>
-            <div class="band-value">${pv.B5_SWIR ?? "—"}</div>
-          </div>
-        </div>
-        <div class="read-time">COG read: <span>${r.read_time_ms}ms</span></div>
-      </div>`;
-  });
-
-  const popupHtml = `
-    <div class="popup-inner">
-      <div class="popup-coords">📍 ${latF}°N, ${lonF}°E</div>
-      ${popupScenes}
-    </div>`;
-  activePopup.setContent(popupHtml);
-
-  resultContent.innerHTML = `
-    <div id="result-coords" style="display:block;font-family:var(--mono);font-size:11px;color:var(--accent);margin-bottom:10px;">
-      📍 ${latF}°N, ${lonF}°E
-    </div>
-    ${sidebarScenes}`;
-}
-
-// ── Init ──────────────────────────────────────────────────────────────────────
-(async () => {
-  await checkApiStatus();
-  await loadCollections();
-})();
-</script>
+    initialize();
+  </script>
 </body>
 </html>

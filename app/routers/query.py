@@ -1,21 +1,10 @@
 """
-query.py — Windowed pixel-read endpoint.
+query.py — Scene-specific windowed pixel-read endpoint.
 
-GET /query?lat={lat}&lon={lon}
+GET /query?lat={lat}&lon={lon}&scene_id={scene_id}
 
-The critical demo endpoint: proves that a single geographic coordinate
-can retrieve pixel values from multi-GB COG files in <100ms via
-rasterio windowed reads — without downloading the entire file.
-
-Input validation:
-  - lat and lon are required floats (FastAPI auto-422 on missing/non-numeric)
-  - lat must be in [-90, 90], lon in [-180, 180] (explicit 400 on range error)
-
-Error responses:
-  200  Results found (may be empty list if outside coverage)
-  400  lat/lon out of valid geographic range
-  422  Missing or non-numeric lat/lon (FastAPI default)
-  500  Unexpected raster read error
+Returns a single-scene response with band telemetry, NDVI, and
+window-read efficiency metrics.
 """
 
 from fastapi import APIRouter, HTTPException, Query
@@ -39,37 +28,57 @@ def query_pixel(
         ge=-180.0,
         le=180.0,
     ),
+    scene_id: str = Query(
+        "R2317MAY2026",
+        description="Scene identifier matching the COG filename prefix",
+    ),
 ):
     """
-    Return pixel values from all COGs that cover the given coordinate.
+    Return pixel values from the requested COG scene.
 
     Performs a 1x1 windowed read — only the tile block containing this
     pixel is fetched from the COG, not the full file.
     """
     try:
-        results = raster_service.query_point(lat=lat, lon=lon)
+        result = raster_service.query_scene_point(
+            scene_id=scene_id,
+            lat=lat,
+            lon=lon,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         raise HTTPException(
             status_code=500,
             detail=f"Raster read error: {str(exc)}",
         )
 
-    if results:
-        return {
-            "lat":     lat,
-            "lon":     lon,
-            "results": results,
-            "count":   len(results),
-        }
-    else:
-        return {
-            "lat":     lat,
-            "lon":     lon,
-            "results": [],
-            "count":   0,
-            "message": (
-                "No data available at this location. "
-                "Ensure the coordinate falls within the Mumbai/Thane coverage area "
-                "(approx. 72.0-73.8E, 18.3-19.9N)."
-            ),
-        }
+    return result
+
+
+@router.get("/diff")
+def diff_pixel(
+    lat: float = Query(
+        ...,
+        description="Latitude in decimal degrees (WGS84)",
+        ge=-90.0,
+        le=90.0,
+    ),
+    lon: float = Query(
+        ...,
+        description="Longitude in decimal degrees (WGS84)",
+        ge=-180.0,
+        le=180.0,
+    ),
+):
+    """Compare May and July scenes at the requested coordinate."""
+    try:
+        return raster_service.query_diff_point(lat=lat, lon=lon)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Raster read error: {str(exc)}")

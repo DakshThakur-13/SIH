@@ -62,7 +62,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET"],
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
@@ -72,8 +72,35 @@ app.include_router(items.router)
 app.include_router(query.router)
 
 
-# ── Root health-check ─────────────────────────────────────────────────────────
-@app.get("/", tags=["Health"])
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    """Return 204 No Content to silence favicon 404 errors."""
+    return Response(status_code=204)
+
+
+def _serve_dashboard():
+    index = _FRONTEND_DIR / "index.html"
+    if not index.exists():
+        return JSONResponse(
+            status_code=404,
+            content={"detail": "Frontend not built yet. index.html not found."},
+        )
+    return FileResponse(str(index))
+
+
+@app.get("/", tags=["Frontend"], include_in_schema=False)
+def serve_root():
+    """Serve the telemetry dashboard at the application root."""
+    return _serve_dashboard()
+
+
+@app.get("/map", tags=["Frontend"], include_in_schema=False)
+def serve_map():
+    """Serve the telemetry dashboard on the legacy map route."""
+    return _serve_dashboard()
+
+
+@app.get("/health", tags=["Health"])
 def health_check():
     """API health check — returns loaded scenes and status."""
     registry = raster_service.get_registry_info()
@@ -86,25 +113,6 @@ def health_check():
         "docs":          "/docs",
         "map":           "/map",
     }
-
-
-@app.get("/favicon.ico", include_in_schema=False)
-async def favicon():
-    """Return 204 No Content to silence favicon 404 errors."""
-    return Response(status_code=204)
-
-
-# ── Frontend map ──────────────────────────────────────────────────────────────
-@app.get("/map", tags=["Frontend"], include_in_schema=False)
-def serve_map():
-    """Serve the Leaflet.js map frontend."""
-    index = _FRONTEND_DIR / "index.html"
-    if not index.exists():
-        return JSONResponse(
-            status_code=404,
-            content={"detail": "Frontend not built yet. index.html not found."},
-        )
-    return FileResponse(str(index))
 
 
 # ── Mount static assets (for any JS/CSS files alongside index.html) ───────────

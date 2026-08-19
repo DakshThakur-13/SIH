@@ -20,6 +20,7 @@ _COG_DIR      = _PROJECT_ROOT / "data" / "cog"
 _METADATA_DIR = _PROJECT_ROOT / "data" / "merged"
 
 _BAND_NAMES = ["B2_Green", "B3_Red", "B4_NIR", "B5_SWIR"]
+_LEGACY_TIFF_SIZE_MB = 440.0
 
 # ── In-memory registry (populated on startup) ─────────────────────────────────
 # Each entry: { scene_id, cog_path, bbox_wgs84, crs, epsg, transformer, meta }
@@ -183,6 +184,166 @@ def query_point(lat: float, lon: float) -> list[dict]:
             continue
 
     return results
+
+
+def query_scene_point(scene_id: str, lat: float, lon: float) -> dict:
+    """Return a single-scene telemetry response for the requested coordinate."""
+    result = _read_scene_point(scene_id=scene_id, lat=lat, lon=lon)
+    return {
+        "scene_id": result["scene_id"],
+        "coordinates": result["coordinates"],
+        "bands": result["bands"],
+        "ndvi": result["ndvi"],
+        "telemetry": result["telemetry"],
+        "pixel_coords": result["pixel_coords"],
+        "crs": result["crs"],
+    }
+
+
+def _read_scene_point(scene_id: str, lat: float, lon: float) -> dict:
+    """Read a single pixel from a scene and return spectral + telemetry data."""
+    cog_path = _COG_DIR / f"{scene_id}_cog.tif"
+    if not cog_path.exists():
+        raise FileNotFoundError(
+            f"COG file not found for scene '{scene_id}' at {cog_path}."
+        )
+
+    with rasterio.open(cog_path) as src:
+        if src.crs is None:
+            raise ValueError(f"Scene '{scene_id}' has no CRS information.")
+
+        transformer = pyproj.Transformer.from_crs(
+            "EPSG:4326",
+            src.crs,
+            always_xy=True,
+        )
+        px, py = transformer.transform(lon, lat)
+        row, col = src.index(px, py)
+
+        if not (0 <= row < src.height and 0 <= col < src.width):
+            raise ValueError(
+                f"Coordinate ({lat}, {lon}) falls outside scene '{scene_id}'."
+            )
+
+        block_height, block_width = src.block_shapes[0] if src.block_shapes else (1, 1)
+        window = Window(col, row, 1, 1)
+        start = time.perf_counter()
+        data = src.read(window=window)
+        elapsed_ms = (time.perf_counter() - start) * 1000
+
+        band_values = {}
+        for b_idx in range(data.shape[0]):
+            band_name = _BAND_NAMES[b_idx] if b_idx < len(_BAND_NAMES) else f"band_{b_idx + 1}"
+            band_values[band_name] = int(data[b_idx, 0, 0])
+
+        green = band_values.get("B2_Green")
+        red = band_values.get("B3_Red")
+        nir = band_values.get("B4_NIR")
+        swir = band_values.get("B5_SWIR")
+
+        red_value = float(red) if red is not None else 0.0
+        nir_value = float(nir) if nir is not None else 0.0
+        denominator = nir_value + red_value
+        ndvi = round((nir_value - red_value) / denominator, 3) if denominator else 0.0
+
+        dtype_bytes = {
+            "uint8": 1,
+            "int8": 1,
+            "uint16": 2,
+            "int16": 2,
+            "uint32": 4,
+            "int32": 4,
+            "float32": 4,
+            "float64": 8,
+        }.get(src.dtypes[0], 2)
+        block_bytes = block_height * block_width * src.count * dtype_bytes
+        bytes_transferred_kb = round(block_bytes / 1024.0, 2)
+        data_savings_percent = round(
+            max(0.0, 100.0 - (bytes_transferred_kb / (_LEGACY_TIFF_SIZE_MB * 1024.0) * 100.0)),
+            2,
+        )
+
+        return {
+            "scene_id": scene_id,
+            "coordinates": {"lat": lat, "lon": lon},
+            "bands": {
+                "green": green,
+                "red": red,
+                "nir": nir,
+                "swir": swir,
+            },
+            "ndvi": ndvi,
+            "telemetry": {
+                "bytes_transferred_kb": bytes_transferred_kb,
+                "legacy_file_size_mb": _LEGACY_TIFF_SIZE_MB,
+                "data_savings_percent": data_savings_percent,
+                "query_time_ms": round(elapsed_ms, 2),
+            },
+            "pixel_coords": {"row": int(row), "col": int(col)},
+            "crs": str(src.crs),
+        }
+
+
+def query_diff_point(lat: float, lon: float) -> dict:
+    """Return a multi-temporal change detection response for May vs July."""
+    may = _read_scene_point("R2317MAY2026", lat, lon)
+    july = _read_scene_point("R2304JUL2026", lat, lon)
+
+    delta_ndvi = round(july["ndvi"] - may["ndvi"], 3)
+    july_ndvi = july["ndvi"]
+
+    if july_ndvi < 0.1:
+        surface_class = "Water Body / Built-Up Area"
+    elif july_ndvi < 0.3:
+        surface_class = "Sparse Vegetation / Urban Canopy"
+    else:
+        surface_class = "Dense Forest Canopy"
+
+    if delta_ndvi > 0.15:
+        change_class = "Significant Monsoon Surge (+Vegetation Growth)"
+    elif delta_ndvi < -0.15:
+        change_class = "Vegetation Decline / Surface Clearing"
+    else:
+        change_class = "Stable Surface / No Major Change"
+
+    telemetry = {
+        "total_bytes_transferred_kb": round(
+            may["telemetry"]["bytes_transferred_kb"] + july["telemetry"]["bytes_transferred_kb"],
+            2,
+        ),
+        "legacy_download_mb": _LEGACY_TIFF_SIZE_MB * 2,
+        "data_savings_percent": round(
+            max(
+                0.0,
+                100.0 - (
+                    (may["telemetry"]["bytes_transferred_kb"] + july["telemetry"]["bytes_transferred_kb"])
+                    / ((_LEGACY_TIFF_SIZE_MB * 2) * 1024.0)
+                    * 100.0
+                ),
+            ),
+            2,
+        ),
+        "execution_time_ms": round(
+            may["telemetry"]["query_time_ms"] + july["telemetry"]["query_time_ms"],
+            2,
+        ),
+    }
+
+    return {
+        "coordinates": {"lat": lat, "lon": lon},
+        "may_2026": {
+            "bands": may["bands"],
+            "ndvi": may["ndvi"],
+        },
+        "july_2026": {
+            "bands": july["bands"],
+            "ndvi": july["ndvi"],
+        },
+        "delta_ndvi": delta_ndvi,
+        "surface_class": surface_class,
+        "change_class": change_class,
+        "telemetry": telemetry,
+    }
 
 
 def get_registry_info() -> list[dict]:
